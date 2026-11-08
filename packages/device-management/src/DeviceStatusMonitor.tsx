@@ -220,7 +220,17 @@ function SiteEditor({
             return (
               <tr key={site} data-site-edited={changed || undefined}>
                 <td>{formatCell(row.site)}</td>
-                <td>{formatCell(row.occupied)}</td>
+                <td>
+                  {writer.writesOccupied ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`库位 ${site} occupied`}
+                      checked={draft.occupied}
+                      disabled={busy}
+                      onChange={(event) => edit(site, reported, { ...draft, occupied: event.target.checked })}
+                    />
+                  ) : formatCell(row.occupied)}
+                </td>
                 <td>
                   <input
                     type="checkbox"
@@ -249,12 +259,17 @@ function SiteEditor({
                     disabled={!changed || type === null || busy || blocked !== null}
                     title={blocked ?? (changed && type === null ? 'type 须是 0..32767 的整数' : undefined)}
                     onClick={() => {
-                      if (type !== null) writer.write(site, draft.reserved, type)
+                      if (type !== null) writer.write(site, { occupied: draft.occupied, reserved: draft.reserved, type })
                     }}
                   >
                     写入
                   </button>
-                  {changed ? <small>上报 {String(reported.reserved)} / {reported.type}</small> : null}
+                  {changed ? (
+                    <small>
+                      上报 {writer.writesOccupied ? `${String(reported.occupied)} / ` : ''}
+                      {String(reported.reserved)} / {reported.type}
+                    </small>
+                  ) : null}
                 </td>
               </tr>
             )
@@ -262,7 +277,7 @@ function SiteEditor({
         </tbody>
       </table>
       <p className={deviceClass('edge-device__site-editor-status')} role="status">
-        {writer.disabledReason ?? siteWriteStatus(writer.state)}
+        {writer.disabledReason ?? siteWriteStatus(writer.state, writer.writesOccupied)}
       </p>
     </div>
   )

@@ -30,7 +30,7 @@ describe('device status monitor', () => {
     })
 
     expect(markup).toContain('状态监控')
-    expect(markup).toContain('更新于')
+    expect(markup).toContain('状态变化于')
     expect(markup).toMatch(/<dt>status<\/dt><dd><span[^>]*data-device-state="Idle"[^>]*>空闲 Idle<\/span><\/dd>/)
     expect(markup).toContain('<th>site</th><th>occupied</th><th>reserved</th><th>type</th><th>consistent</th>')
     expect(markup).toContain('<td>1</td><td>true</td><td>false</td><td>0</td><td>false</td>')
@@ -73,6 +73,7 @@ describe('editable sites table (device with write_site)', () => {
   ])
   const writer = (overrides: Partial<SiteWriter> = {}): SiteWriter => ({
     write: () => undefined,
+    writesOccupied: false,
     state: null,
     disabledReason: null,
     ...overrides
@@ -87,9 +88,17 @@ describe('editable sites table (device with write_site)', () => {
     expect(markup).toContain('<th>reserved</th><th>type</th><th>consistent</th><th>写入</th>')
     expect(markup).toMatch(/<input type="checkbox" aria-label="库位 1 reserved"(?![^>]*checked)[^>]*\/>/)
     expect(markup).toMatch(/<input type="number" aria-label="库位 1 type"[^>]*value="0"[^>]*\/>/)
+    expect(markup).not.toContain('aria-label="库位 1 occupied"')  // write_site 没有 occupied 参数：占位只读
     // 没改过的行不能写
     expect(markup.match(/<button type="button" disabled=""[^>]*>写入<\/button>/g)).toHaveLength(2)
     expect(markup).toContain('reserved 和 occupied 一致，机器人才会取放这个库位')
+  })
+
+  it('also edits occupied when write_site takes it (rotary storage)', () => {
+    const markup = renderWith(writer({ writesOccupied: true }))
+    expect(markup).toMatch(/<input type="checkbox" aria-label="库位 1 occupied"[^>]*checked=""[^>]*\/>/)
+    expect(markup).toMatch(/<input type="checkbox" aria-label="库位 2 occupied"(?![^>]*checked)[^>]*\/>/)
+    expect(markup).toContain('改 occupied、reserved、type 后点“写入”')
   })
 
   it('stays a read-only table without a write action', () => {
@@ -114,17 +123,20 @@ describe('editable sites table (device with write_site)', () => {
 
 describe('site write helpers', () => {
   it('builds the write_site draft the action form would send', () => {
-    expect(siteWriteDraft(3, true, 51)).toEqual({ site: '3', reserved: true, site_type: '51' })
+    const draft = { occupied: true, reserved: true, type: 51 }
+    expect(siteWriteDraft(3, draft, false)).toEqual({ site: '3', reserved: true, site_type: '51' })
+    expect(siteWriteDraft(3, draft, true)).toEqual({ site: '3', reserved: true, site_type: '51', occupied: true })
   })
 
   it('marks edited rows and validates the type range', () => {
-    const reported = reportedSiteDraft({ site: 1, reserved: false, type: 0 })
-    expect(reported).toEqual({ reserved: false, type: '0' })
+    const reported = reportedSiteDraft({ site: 1, occupied: false, reserved: false, type: 0 })
+    expect(reported).toEqual({ occupied: false, reserved: false, type: '0' })
     expect(checkSiteDraft(reported, reported)).toEqual({ changed: false, type: 0 })
-    expect(checkSiteDraft({ reserved: true, type: '51' }, reported)).toEqual({ changed: true, type: 51 })
-    expect(checkSiteDraft({ reserved: false, type: '40000' }, reported).type).toBeNull()
-    expect(checkSiteDraft({ reserved: false, type: '1.5' }, reported).type).toBeNull()
-    expect(checkSiteDraft({ reserved: false, type: '' }, reported)).toEqual({ changed: true, type: null })
+    expect(checkSiteDraft({ ...reported, reserved: true, type: '51' }, reported)).toEqual({ changed: true, type: 51 })
+    expect(checkSiteDraft({ ...reported, occupied: true }, reported)).toEqual({ changed: true, type: 0 })
+    expect(checkSiteDraft({ ...reported, type: '40000' }, reported).type).toBeNull()
+    expect(checkSiteDraft({ ...reported, type: '1.5' }, reported).type).toBeNull()
+    expect(checkSiteDraft({ ...reported, type: '' }, reported)).toEqual({ changed: true, type: null })
   })
 
   it('reports progress, the device reply and the driver error line', () => {

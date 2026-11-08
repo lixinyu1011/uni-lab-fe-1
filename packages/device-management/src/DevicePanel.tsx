@@ -595,7 +595,8 @@ export default function DevicePanel({
     }
   }, [services.workflow])
 
-  // 设备有 write_site 动作时，状态监控的 sites 表可以直接改 reserved、type，写入走同一个单动作任务。
+  // 设备有 write_site 动作时，状态监控的 sites 表可以直接改 reserved、type（动作有 occupied 参数时也能改 occupied），
+  // 写入走同一个单动作任务。
   const siteWriteProjection = useMemo(
     () => projectSelectedDeviceAction(
       actionCatalog,
@@ -607,10 +608,12 @@ export default function DevicePanel({
   const siteWriter = useMemo<SiteWriter | undefined>(() => {
     const { action, template } = siteWriteProjection
     if (!selectedDevice || !action || !template) return undefined
+    const writesOccupied = 'occupied' in (action.inputSchema ?? {})
     return {
-      write: (site, reserved, type) => {
-        void handleRunAction(selectedDevice, action, template, siteWriteDraft(site, reserved, type))
+      write: (site, draft) => {
+        void handleRunAction(selectedDevice, action, template, siteWriteDraft(site, draft, writesOccupied))
       },
+      writesOccupied,
       state: runStates[action.actionRef] ?? null,
       disabledReason: !canRunActionTask
         ? '当前连接不允许运行设备动作，不能写入'
