@@ -5,6 +5,7 @@ import {
 import { ILogger } from '@theia/core/lib/common/logger'
 import { Router } from '@theia/core/shared/express'
 import { inject, injectable } from '@theia/core/shared/inversify'
+import { resolve } from 'node:path'
 import type {
   IncomingHttpHeaders,
   IncomingMessage,
@@ -66,7 +67,7 @@ implements BackendApplicationContribution {
     const router = Router()
     const mountProxy = (
       prefix: string,
-      authority: WorkbenchProxyAuthority
+      authority: WorkbenchProxyAuthority | 'station05'
     ): void => {
       router.use(prefix, (request, response) => {
         void this.proxyRequest(
@@ -74,6 +75,7 @@ implements BackendApplicationContribution {
           request as Request,
           response as Response
         ).catch((error) => {
+          if (response.destroyed) return
           const message = error instanceof Error ? error.message : String(error)
           this.logger.warn(`Workbench Backend proxy failed: ${message}`)
           if (response.headersSent) {
@@ -91,6 +93,11 @@ implements BackendApplicationContribution {
         })
       })
     }
+    router.get('/__station05_assets/level_grip_poses.json', (_req, res) => {
+      const repo = process.env.STATION05_REPO || resolve(process.cwd(), '../../../05_station_oganic')
+      res.sendFile(resolve(repo, 'Mechanical_model/station05_twin/simulation/level_grip_poses.json'))
+    })
+    mountProxy('/__station05', 'station05')
     mountProxy(WORKBENCH_LOCAL_PROXY_PREFIX, 'local')
     mountProxy(WORKBENCH_BACKEND_PROXY_PREFIX, 'backend')
     // 模型 URL 是包资产合同定义的公共绝对路径，只将这一条路径回源到
@@ -102,10 +109,14 @@ implements BackendApplicationContribution {
   }
 
   private async proxyRequest(
-    authority: WorkbenchProxyAuthority,
+    authority: WorkbenchProxyAuthority | 'station05',
     request: Request,
     response: Response
   ): Promise<void> {
+    if (authority === 'station05') {
+      const target = resolveWorkbenchBackendProxyTarget(process.env.STATION05_API_URL || 'http://127.0.0.1:59305')
+      return proxyWorkbenchBackendRequest(request, response, target)
+    }
     const snapshot = await this.sessions.getSnapshot()
     const target = resolveWorkbenchBackendProxyTargetFromSession(
       snapshot,
@@ -179,11 +190,12 @@ export function workbenchBackendUpstreamUrl(
   target: string
 ): string {
   const suffix = workbenchBackendPublicPath(originalUrl)
-  return new URL(suffix || '/', `${target}/`).toString()
+  return new URL(`.${suffix || '/'}`, `${target}/`).toString()
 }
 
 function workbenchBackendPublicPath(originalUrl: string): string {
   const prefix = [
+    '/__station05',
     WORKBENCH_LOCAL_PROXY_PREFIX,
     WORKBENCH_BACKEND_PROXY_PREFIX
   ].find(candidate => originalUrl.startsWith(candidate))
@@ -206,13 +218,16 @@ async function proxyWorkbenchBackendRequest(
   const body = method === 'GET' || method === 'HEAD'
     ? undefined
     : await readRequestBody(request)
+  const controller = new AbortController()
+  response.once('close', () => controller.abort())
   const upstream = await fetch(
     workbenchBackendUpstreamUrl(request.originalUrl, target),
     {
       method,
       headers: forwardRequestHeaders(request),
       body: body as BodyInit | undefined,
-      redirect: 'manual'
+      redirect: 'manual',
+      signal: controller.signal
     }
   )
   await writeWorkbenchBackendResponse(response, upstream)

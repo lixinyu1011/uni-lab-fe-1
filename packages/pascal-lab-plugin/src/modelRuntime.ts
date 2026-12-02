@@ -29,8 +29,11 @@ export interface LabModelRuntime {
 
 let runtime: LabModelRuntime = {}
 
-export function configureLabModelRuntime(next: LabModelRuntime): void {
+export function configureLabModelRuntime(next: LabModelRuntime): () => void {
+  const previous = runtime
   runtime = { ...runtime, ...next }
+  const current = runtime
+  return () => { if (runtime === current) runtime = previous }
 }
 
 async function resolveUrl(node: LabDeviceNode): Promise<string> {
@@ -102,7 +105,12 @@ async function parseUrdf(
   loader.workingPath = workingPath
   const pendingMeshes = setupUrdfMeshLoader(loader)
   const robot = loader.parse(document)
-  await Promise.all(pendingMeshes)
+  const meshes = await Promise.allSettled(pendingMeshes)
+  const failed = meshes.find(result => result.status === 'rejected')
+  if (failed?.status === 'rejected') {
+    disposeLabModel(robot)
+    throw failed.reason
+  }
   markModel(robot, nodeId)
   robot.updateMatrixWorld(true)
   return robot
@@ -116,6 +124,10 @@ function setupUrdfMeshLoader(loader: URDFLoader): Promise<void>[] {
     done: (mesh: Object3D, error?: Error) => void
   ) => {
     const resolvedUrl = recoverAbsoluteUrl(url)
+    if (/\.(glb|gltf)(?:$|[?#])/i.test(resolvedUrl)) {
+      pendingMeshes.push(loadGltf(resolvedUrl, '').then(mesh => done(mesh)))
+      return
+    }
     if (/\.stl(?:$|\?)/i.test(resolvedUrl)) {
       const pending = fetchBuffer(resolvedUrl)
         .then((buffer) => {

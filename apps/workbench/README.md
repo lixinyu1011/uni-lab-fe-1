@@ -46,6 +46,12 @@ handled by the local Theia Node backend, so browser and desktop Workbench share
 the same lifecycle. If the Theia backend is deployed remotely, the panel manages
 processes on that backend host.
 
+## 05 站物料画布
+
+在 05 站工作区进入「物料」，点击画布原有的「3D」。此视图按物料 UUID 加载工站 CAD 和 CR5 机械臂，并接收模拟 PLC 的关节观测。点击「运行单盘仿真」可以观察搬盘过程，也可以选择「示教预览」逐点查看取放姿态。外罩开关只影响当前画布。
+
+从本仓库根目录运行 `bash scripts/start-station05-twin.sh` 启动或复用仿真 API。默认从相邻的 `05_station_oganic` 读取资产，API 监听本机 59305。可通过 `STATION05_REPO` 指定资产仓库，通过 `STATION05_API_URL` 为 Workbench 指定服务地址。
+
 ## Start remote mode on macOS, Linux or Windows
 
 Remote mode keeps Theia, OS, PLC-Sim and Agent control endpoints on

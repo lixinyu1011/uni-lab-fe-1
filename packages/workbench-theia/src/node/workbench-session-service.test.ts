@@ -47,12 +47,17 @@ describe('WorkbenchSessionService', () => {
     const browser = client()
 
     service.setClient(desktop)
-    service.setClient(browser)
+    const browserSubscription = service.setClient(browser)
     expect(listeners).toHaveLength(1)
     for (const listener of listeners) listener(restarted)
 
     expect(desktop.onDidChange).toHaveBeenLastCalledWith(restarted)
     expect(browser.onDidChange).toHaveBeenLastCalledWith(restarted)
+
+    browserSubscription.dispose()
+    for (const listener of listeners) listener(initial)
+    expect(desktop.onDidChange).toHaveBeenLastCalledWith(initial)
+    expect(browser.onDidChange).toHaveBeenCalledTimes(2)
   })
 
   it('keeps a renderer after an asynchronous callback acknowledgement fails', async () => {

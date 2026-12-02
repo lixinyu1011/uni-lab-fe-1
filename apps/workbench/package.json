@@ -105,6 +105,11 @@
   },
   "theia": {
     "target": "browser",
+    "backend": {
+      "config": {
+        "frontendConnectionTimeout": 120000
+      }
+    },
     "frontend": {
       "config": {
         "applicationName": "UniLab 调试工作台",

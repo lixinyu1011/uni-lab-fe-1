@@ -37,6 +37,21 @@ describe('Workbench connection runtime projection', () => {
     stop()
   })
 
+  it('backs off repeated failures and resumes normal polling after recovery', async () => {
+    vi.useFakeTimers()
+    const ping = vi.fn().mockResolvedValue(false)
+    const stop = monitorBackendConnection(ping, vi.fn(), 3_000)
+    for (const [i, delay] of [6_000, 12_000, 24_000, 30_000, 30_000].entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1)
+      expect(ping).toHaveBeenCalledTimes(i + 1)
+      if (i === 4) ping.mockResolvedValue(true)
+      await vi.advanceTimersByTimeAsync(1)
+    }
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(ping).toHaveBeenCalledTimes(7)
+    stop()
+  })
+
   it('stops polling after the connection monitor is disposed', async () => {
     vi.useFakeTimers()
     const ping = vi.fn().mockResolvedValue(true)

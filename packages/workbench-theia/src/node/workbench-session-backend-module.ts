@@ -29,10 +29,9 @@ export default new ContainerModule(bind => {
   bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler<WorkbenchSessionClient>(
     WORKBENCH_SESSION_PATH,
     client => {
-      const server = context.container.get<WorkbenchSessionServer>(
-        WorkbenchSessionServer
-      )
-      server.setClient(client)
+      const server = context.container.get(WorkbenchSessionService)
+      const subscription = server.setClient(client)
+      client.onDidCloseConnection(() => subscription.dispose())
       return server
     }
   )).inSingletonScope()

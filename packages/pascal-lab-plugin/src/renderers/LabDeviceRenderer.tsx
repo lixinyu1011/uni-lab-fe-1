@@ -66,6 +66,7 @@ function useLabModel(node: LabDeviceNode): {
     let cancelled = false
     setLoading(true)
     setError(null)
+    useViewer.getState().clearItemLoadFailure(node.id)
 
     void loadLabDeviceModel(node)
       .then((nextObject) => {
@@ -78,12 +79,15 @@ function useLabModel(node: LabDeviceNode): {
       })
       .catch((cause: unknown) => {
         if (cancelled) return
-        setError(cause instanceof Error ? cause.message : String(cause))
+        const message = cause instanceof Error ? cause.message : String(cause)
+        useViewer.getState().reportItemLoadFailure(node.id, message)
+        setError(message)
         setLoading(false)
       })
 
     return () => {
       cancelled = true
+      useViewer.getState().clearItemLoadFailure(node.id)
     }
   }, [
     node.id,

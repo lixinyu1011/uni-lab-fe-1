@@ -43,6 +43,8 @@ import {
 
 ensurePascalRendererDefaults()
 
+const Station05Canvas = React.lazy(() => import('./station05-canvas'))
+
 const PascalLabWorkbench = React.lazy(async () => {
   const module = await import('@unilab/pascal-lab-plugin')
   return { default: module.PascalLabWorkbench }
@@ -127,6 +129,11 @@ export function WorkbenchMaterialViewport({
     () => inspectMaterialSceneReadiness(aggregates),
     [aggregates]
   )
+  // The 05 deployment publishes these stable device keys on its material graph.
+  const isStation05 = useMemo(() => {
+    const sources = new Set(aggregates.map(node => node.material.config.sourceIdentity))
+    return sources.has('organic_opcua') && sources.has('organic_robot')
+  }, [aggregates])
   const modelRuntime = useMemo(() => ({
     /** 把包内相对模型路径解析到当前 OS 地址。 */
     resolveUrl: (model: { path: string }) => {
@@ -343,7 +350,7 @@ export function WorkbenchMaterialViewport({
   if (sceneReadiness.state === 'empty') {
     return <WorkbenchMaterialSceneState kind="empty" readiness={sceneReadiness} />
   }
-  if (sceneReadiness.state === 'list-only') {
+  if (sceneReadiness.state === 'list-only' && !isStation05) {
     return (
       <WorkbenchMaterialSceneState
         kind="list-only"
@@ -358,7 +365,7 @@ export function WorkbenchMaterialViewport({
       className="unilab-workbench-material-scene"
       data-material-renderer-ready="true"
     >
-      {shapeLibraryState === 'unavailable' ? (
+      {shapeLibraryState === 'unavailable' && displayedViewState.mode === '2.5d' ? (
         <WorkbenchMaterialShapeFallbackNotice />
       ) : null}
       <UnifiedMaterialViewport
@@ -381,27 +388,43 @@ export function WorkbenchMaterialViewport({
               </div>
             )}
           >
-            <PascalLabWorkbench
-              aggregates={displayedAggregates}
-              shapes={shapeLibrary}
-              showSites={showSites}
-              showMaterialTransfers={showMaterialTransfers}
-              showMaterialLabels={showMaterialLabels}
-              materialTransferRoutes={materialTransferRoutes}
-              materialTransferProjectionError={null}
-              viewMode={viewMode}
-              cameraPreset={automationOptions?.cameraPreset}
-              cameraRequestRevision={automationRevision}
-              captureRequest={pascalCaptureRequest}
-              onCaptureReady={handlePascalCaptureReady}
-              projectId={`unilab-workbench-${new URL(backendUrl).port}`}
-              editable={moveStatus.available}
-              selectedMaterialIds={displayedSelectedMaterialIds}
-              highlightedMaterialIds={highlightedMaterialIds}
-              modelRuntime={modelRuntime}
-              onMaterialMoves={(moves) => void applyMoves(moves)}
-              onSelectionChange={(materialIds) => onSelectionChange?.(materialIds)}
-            />
+            {viewMode === '3d' && isStation05 && !automationOptions ? (
+              <Station05Canvas
+                workbenchGraph={displayedAggregates}
+                selectedMaterialIds={displayedSelectedMaterialIds}
+                onSelectionChange={ids => onSelectionChange?.(ids.filter(id => aggregatesById[id]))}
+                showSites={showSites}
+                showMaterialLabels={showMaterialLabels}
+                showMaterialTransfers={showMaterialTransfers}
+                materialTransferRoutes={materialTransferRoutes}
+              />
+            ) : sceneReadiness.state === 'list-only' ? (
+              <div className="unilab-workbench-material-loading">
+                当前物料图缺少放置坐标。选择「3D」可查看 05 站已标定的装配模型。
+              </div>
+            ) : (
+              <PascalLabWorkbench
+                aggregates={displayedAggregates}
+                shapes={shapeLibrary}
+                showSites={showSites}
+                showMaterialTransfers={showMaterialTransfers}
+                showMaterialLabels={showMaterialLabels}
+                materialTransferRoutes={materialTransferRoutes}
+                materialTransferProjectionError={null}
+                viewMode={viewMode}
+                cameraPreset={automationOptions?.cameraPreset}
+                cameraRequestRevision={automationRevision}
+                captureRequest={pascalCaptureRequest}
+                onCaptureReady={handlePascalCaptureReady}
+                projectId={`unilab-workbench-${new URL(backendUrl).port}`}
+                editable={moveStatus.available}
+                selectedMaterialIds={displayedSelectedMaterialIds}
+                highlightedMaterialIds={highlightedMaterialIds}
+                modelRuntime={modelRuntime}
+                onMaterialMoves={(moves) => void applyMoves(moves)}
+                onSelectionChange={(materialIds) => onSelectionChange?.(materialIds)}
+              />
+            )}
           </Suspense>
         )}
       />

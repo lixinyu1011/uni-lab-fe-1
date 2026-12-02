@@ -29,6 +29,7 @@ export function monitorBackendConnection(
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | null = null
 
+  let delayMs = intervalMs
   const probe = async (): Promise<void> => {
     let available = false
     try {
@@ -38,7 +39,8 @@ export function monitorBackendConnection(
     }
     if (controller.signal.aborted) return
     report(available ? 'connected' : 'error')
-    timer = setTimeout(() => void probe(), intervalMs)
+    delayMs = available ? intervalMs : Math.min(delayMs * 2, 30_000)
+    timer = setTimeout(() => void probe(), delayMs)
   }
 
   void probe()

@@ -1,10 +1,7 @@
 import { EditorManager, EditorWidget } from '@theia/editor/lib/browser'
 import { FileService } from '@theia/filesystem/lib/browser/file-service'
 import { ApplicationShell, Message } from '@theia/core/lib/browser'
-import {
-  ConnectionStatus,
-  ConnectionStatusService
-} from '@theia/core/lib/browser/connection-status-service'
+import type { RpcProxy } from '@theia/core/lib/common/messaging/proxy-factory'
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget'
 import { MessageService } from '@theia/core/lib/common/message-service'
 import { URI } from '@theia/core/lib/common/uri'
@@ -145,7 +142,7 @@ export class UniLabWorkbenchWidget extends ReactWidget {
   protected readonly fileService!: FileService
 
   @inject(WorkbenchSessionServer)
-  protected readonly workbenchSession!: WorkbenchSessionServer
+  protected readonly workbenchSession!: RpcProxy<WorkbenchSessionServer>
 
   @inject(WorkbenchSessionClient)
   protected readonly workbenchSessionClient!: WorkbenchSessionClientImpl
@@ -158,9 +155,6 @@ export class UniLabWorkbenchWidget extends ReactWidget {
 
   @inject(WorkbenchViewState)
   protected readonly viewState!: WorkbenchViewState
-
-  @inject(ConnectionStatusService)
-  protected readonly connectionStatus!: ConnectionStatusService
 
   protected editorListeners = new DisposableCollection()
   protected snapshot = createWorkflowIdeSyncState()
@@ -232,11 +226,12 @@ export class UniLabWorkbenchWidget extends ReactWidget {
       this.update()
     }))
     this.toDispose.push(this.viewState.onDidChangeMode(() => this.update()))
-    this.toDispose.push(this.connectionStatus.onStatusChange(status => {
-      if (status === ConnectionStatus.OFFLINE) {
-        this.connectionInterrupted = true
-        return
-      }
+    // Theia can resume the same RPC channel after a transport interruption.
+    // Rebuild panel state only when that logical channel was actually replaced.
+    this.toDispose.push(this.workbenchSession.onDidCloseConnection(() => {
+      this.connectionInterrupted = true
+    }))
+    this.toDispose.push(this.workbenchSession.onDidOpenConnection(() => {
       if (!this.connectionInterrupted) return
       this.connectionInterrupted = false
       this.recoveryRevision += 1

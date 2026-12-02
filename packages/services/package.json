@@ -25,6 +25,7 @@
     "vitest": "^2.1.9"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./station05": "./src/station05Simulation.ts"
   }
 }

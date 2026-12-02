@@ -243,7 +243,7 @@ implements WorkbenchSessionServer, BackendApplicationContribution {
     return this.session.inspectReleaseTarget(backendUrl)
   }
 
-  setClient(client: WorkbenchSessionClient): void {
+  setClient(client: WorkbenchSessionClient): Disposable {
     this.clients.add(client)
     this.activeRendererClient = client
     this.sessionListener ??= this.session.onDidChange(snapshot => {
@@ -252,6 +252,12 @@ implements WorkbenchSessionServer, BackendApplicationContribution {
       }
     })
     this.publishToClient(client, this.session.getSnapshot())
+    return { dispose: () => {
+      this.clients.delete(client)
+      if (this.activeRendererClient === client) {
+        this.activeRendererClient = Array.from(this.clients).at(-1) ?? null
+      }
+    } }
   }
 
   /** 把 Node HTTP 自动化请求交给最近连接的单一 renderer。 */
