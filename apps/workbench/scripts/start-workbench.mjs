@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -138,6 +138,17 @@ if (process.platform !== 'win32' && process.env.SHELL?.endsWith('/zsh')) {
   })
 }
 
+// On macOS a synchronous console write to a stalled terminal can block
+// Theia's HTTP server and its Socket.IO heartbeat on the same event loop.
+let terminalLogFd
+if (process.stdout.isTTY || process.stderr.isTTY) {
+  const logDirectory = path.join(workspace, '.unilabos', 'logs', 'workbench')
+  mkdirSync(logDirectory, { recursive: true })
+  const logPath = path.join(logDirectory, `renderer-${Date.now()}-${process.pid}.log`)
+  terminalLogFd = openSync(logPath, 'wx', 0o600)
+  console.log(`[UniLab Workbench] renderer log: ${logPath}`)
+}
+
 const theia = spawn(process.execPath, [
   theiaBackend,
   workspace,
@@ -147,7 +158,11 @@ const theia = spawn(process.execPath, [
   String(port),
   '--plugins=local-dir:plugins'
 ], {
-  stdio: 'inherit',
+  stdio: [
+    'inherit',
+    process.stdout.isTTY ? terminalLogFd : 'inherit',
+    process.stderr.isTTY ? terminalLogFd : 'inherit'
+  ],
   detached: isolateWorkbenchBackendProcessGroup(),
   env: {
     ...activatedEnvironment,
@@ -158,6 +173,8 @@ const theia = spawn(process.execPath, [
     UNILAB_PYTHON_ENV: pythonEnvironment
   }
 })
+
+if (terminalLogFd !== undefined) closeSync(terminalLogFd)
 
 const rendererUrl = createWorkbenchRendererUrl({
   port,
